@@ -1,0 +1,20 @@
+name: Build EXE
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyinstaller
+      - run: python -m PyInstaller --onefile --noconsole --clean --name PC_NIGHTMARE_2 pc_nightmare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PC_NIGHTMARE_2
+          path: dist/PC_NIGHTMARE_2.exe
