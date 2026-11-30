@@ -7,11 +7,15 @@ Vsechno je JEN VIZUALNI. Aplikace:
   - nema pristup k siti
   - se nespousti pri startu Windows
   - neblokuje klavesnici ani mys
-ESC (kdykoli) nebo tlacitko EXIT v rohu = okamzity konec.
-(Pro ESC se cte pouze stav klavesy ESC, zadne jine klavesy.)
+Klavesa Q (kdykoli) = okamzity konec. Bez Q prank bezi porad dokola.
+(Cte se pouze stav klavesy Q, zadne jine klavesy, nic se neuklada.)
 """
+import io
+import math
 import os
 import random
+import struct
+import wave
 import threading
 import ctypes
 import tkinter as tk
@@ -93,10 +97,54 @@ def tone_seq(seq):
     threading.Thread(target=run, daemon=True).start()
 
 
+
+def build_roar(dur=2.0, sr=22050):
+    """Vygeneruje zvuk RVANI (syntetizovane, zadny externi soubor)."""
+    n = int(dur * sr)
+    phase = 0.0
+    frames = bytearray()
+    for i in range(n):
+        t = i / sr
+        f = 150.0 - 75.0 * (t / dur) + 12.0 * math.sin(2 * math.pi * 9 * t)
+        phase = (phase + f / sr) % 1.0
+        saw = 2.0 * phase - 1.0
+        noise = random.uniform(-1.0, 1.0)
+        am = 0.55 + 0.45 * math.sin(2 * math.pi * 26 * t)
+        x = math.tanh((saw * 0.8 + noise * 0.6) * am * 3.2)
+        if t < 0.06:
+            env = t / 0.06
+        elif t > dur - 0.6:
+            env = max(0.0, (dur - t) / 0.6)
+        else:
+            env = 1.0
+        frames += struct.pack("<h", int(x * env * 30000))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(bytes(frames))
+    return buf.getvalue()
+
+
+def play_roar():
+    if not winsound:
+        return
+
+    def run():
+        try:
+            data = build_roar()
+            if alive:
+                winsound.PlaySound(data, winsound.SND_MEMORY)
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 def poll_esc():
-    """Globalni ESC: cte jen stav klavesy ESC (VK 0x1B)."""
+    """Globalni Q: cte jen stav klavesy Q (0x51)."""
     try:
-        if ctypes.windll.user32.GetAsyncKeyState(0x1B) & 0x8000:
+        if ctypes.windll.user32.GetAsyncKeyState(0x51) & 0x8000:
             quit_all()
     except Exception:
         pass
@@ -383,7 +431,7 @@ def jumpscare():
     w.configure(bg="black")
     c = tk.Canvas(w, bg="black", highlightthickness=0)
     c.pack(fill="both", expand=True)
-    tone_seq([(2600, 120), (320, 160), (2900, 120), (260, 220), (3200, 450)])
+    play_roar()
     base = SH / 560.0
 
     def zoom(n=0):
@@ -406,10 +454,8 @@ def jumpscare():
                       text="Tv\u016fj po\u010d\u00edta\u010d je v po\u0159\u00e1dku.\n"
                            "Nic nebylo smaz\u00e1no, za\u0161ifrov\u00e1no ani po\u0161kozeno.",
                       fill="white", font=("Segoe UI", max(14, SH // 30)), justify="center")
-        tk.Button(w, text="EXIT", command=quit_all, bg="#b00000", fg="white",
-                  font=("Segoe UI", 22, "bold"), relief="flat", width=12
-                  ).place(relx=.5, rely=.68, anchor="center")
         tone_seq([(880, 150), (1100, 150), (1320, 250)])
+        sched(6000, restart)
     zoom()
 
 
@@ -423,16 +469,9 @@ def geo_term(wd=680, ht=340):
     return f"{wd}x{ht}+{x}+{y}"
 
 
-def main():
-    root.bind_all("<Escape>", quit_all)
-    make_exit_panel()
-    poll_esc()
-
-    t = 0
-
-    def at(ms, fn, *a):
-        sched(ms, fn, *a)
-
+def sequence():
+    _err_idx["i"] = 0
+    at = sched
     at(400, error_dialog)
     at(1500, error_dialog)
     at(2600, terminal, "C:\\Windows\\System32\\cmd.exe", TERM1, geo_term())
@@ -452,6 +491,18 @@ def main():
     at(17500, error_dialog)
     at(18200, error_dialog)
     at(19500, bsod)
+
+
+def restart():
+    cleanup()
+    sequence()
+
+
+def main():
+    root.bind_all("<q>", quit_all)
+    root.bind_all("<Q>", quit_all)
+    poll_esc()
+    sequence()
     root.mainloop()
 
 
